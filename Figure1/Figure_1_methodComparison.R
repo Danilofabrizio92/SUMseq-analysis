@@ -443,7 +443,7 @@ plt <- rbind(meta_sumseq[grepl("fresh",rownames(meta_sumseq)) & meta_sumseq$PEG 
 
 
 # from source data
-plt <- read.csv("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/sum-seq_analysis/Figure1/fig1e_rna_source_data.csv")
+plt <- read.csv("./sum-seq_analysis/Figure1/fig1e_rna_source_data.csv")
 plt$id <- factor(plt$id, levels = c("SUM-seq\nK562","SUM-seq\n3T3","scifi-RNA-seq\nK562","SHARE-seq\nGM12878",
                                     "SHARE-seq\n3T3","SHARE-seq\nK562","Paired-seq\nHepG2","Paired-seq\nHEK293","MultiPerturb-seq\n3T3"))
 meds <- aggregate(nFeatures ~  id, plt, median)

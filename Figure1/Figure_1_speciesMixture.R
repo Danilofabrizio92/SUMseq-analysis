@@ -223,8 +223,8 @@ rna_plot <- speciesCount_RNA[speciesCount_RNA$state == state &
                                speciesCount_RNA$PEG == PEG,]
 
 # ready made source data
-atac_plot <- read.csv("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/sum-seq_analysis/Figure1/fig1c_source_data.csv")
-rna_plot <- read.csv("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/sum-seq_analysis/Figure1/fig1d_source_data.csv")
+atac_plot <- read.csv("./sum-seq_analysis/Figure1/fig1c_source_data.csv")
+rna_plot <- read.csv("./sum-seq_analysis/Figure1/fig1d_source_data.csv")
 
 # Figure plot (Figure 1C)
 ggplot(data.frame(atac_plot),
