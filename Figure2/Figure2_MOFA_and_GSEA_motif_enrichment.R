@@ -16,7 +16,7 @@ library(strex)
 library(SummarizedExperiment)
 
 
-source("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/sum-seq_analysis/Figure2/MOFA_functions.R")
+source("./Figure2/MOFA_functions.R")
 
 polarisations <- c("M1","M2")
 
@@ -85,10 +85,10 @@ write.table(peaks,
 
 
 # import mofa results
-extraMeta <- read.csv("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/sum-seq_analysis/Figure2/fig2bc_source_data.csv", row.names = 1)
+extraMeta <- read.csv("./Figure2/fig2bc_source_data.csv", row.names = 1)
 mofaList <- list()
 for(polarisation in polarisations) {
-  outfile <- paste0("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/mofa.cistopic.filt.full.",polarisation,"only.new.hdf5")
+  outfile <- paste0("mofa.cistopic.filt.full.",polarisation,"only.new.hdf5")
   mofa <- load_model(outfile)
   
   # pull metadata
@@ -226,7 +226,7 @@ for(polarisation in polarisations) {
 utils::data(reactomeGS)
 
 # conversion table from symbol to ensg
-anno <- read.table("/g/scb2/zaugg/zaugg_shared/annotations/hg38/10x/refdata-cellranger-arc-GRCh38-2020-A-2.0.0/star/geneInfo.tab", sep = "\t", skip = 1)
+anno <- read.table("refdata-cellranger-arc-GRCh38-2020-A-2.0.0/star/geneInfo.tab", sep = "\t", skip = 1)
 colnames(anno) <- c("ENS","symbol","class")
 
 # check for odd annotations
@@ -283,65 +283,76 @@ fs <- list()
 fs[["M1"]] <- paste0("Factor",factorsOfInterest[["M1"]])
 fs[["M2"]] <- paste0("Factor",factorsOfInterest[["M2"]])
 
-
 # order
 ord <- list()
 ord[["M1"]] <- c(2,1,3)
 ord[["M2"]] <- c(3,2,1)
 
-res <- list()
+res_full <- list()
 for(polarisation in polarisations) {
   for(f in fs[[polarisation]]) {
     if(f %in% paste0("Factor",c(3,7))) {
-      res[[polarisation]][[f]] <- gsea[[polarisation]][["reactomeGS"]][["res.negative"]]
+      res_full[[polarisation]][[f]] <- gsea[[polarisation]][["reactomeGS"]][["res.negative"]]
     } else {
-      res[[polarisation]][[f]] <- gsea[[polarisation]][["reactomeGS"]][["res.positive"]]
+      res_full[[polarisation]][[f]] <- gsea[[polarisation]][["reactomeGS"]][["res.positive"]]
     }
   }
 }
 
+res <- list() 
+for(polarisation in polarisations) {
+  gsea_res_mat <- matrix(ncol = length(fs[[polarisation]]), nrow = nrow(res_full[[polarisation]][[1]]$pval.adj),
+                         dimnames = list(rownames(res_full[[polarisation]][[1]]$pval.adj),fs[[polarisation]]))
+  for(f in fs[[polarisation]]) {
+    gsea_res_mat[,f] <- res_full[[polarisation]][[f]]$pval.adj[,f]
+  }
+  gsea_res_mat <- gsea_res_mat[!is.na(rownames(gsea_res_mat)),]
+  res[[polarisation]] <- gsea_res_mat
+  write.table(gsea_res_mat, paste0("./Figure2/",polarisation,"_gsea_results.csv"), sep = ",")
+}
 
 # read in source data to produce gsea heat maps
 res <- list()
 for(polarisation in polarisations) {
-  for(factor in factorsOfInterest[[polarisation]]) {
-    res[[polarisation]] <- read.csv("./Figure2/gsea_",polarisation,"_",factor,"_gsea_results.csv") 
-  }
+  r <- read.csv(paste0("./Figure2/",polarisation,"_gsea_results.csv"))
+  res[[polarisation]] <- r[complete.cases(r),]
 }
 
 
-topTerms <- list()
+topTermsFull <- list()
 for(polarisation in polarisations) {
-  for(f in fs[[polarisation]]) {
-    r <- res[[polarisation]][[f]]$pval.adj[order(res[[polarisation]][[f]]$pval.adj[,f],decreasing = F),]
+  for(f in colnames(res[[polarisation]])) {
+    r <- res[[polarisation]][order(res[[polarisation]][,f],decreasing = F),]
     r <- r[r[,f] < minQval,,drop=F]
     
     if(length(rownames(r)) > nTerms) {
-      topTerms[[polarisation]][[f]] <- rownames(r)[1:nTerms]
+      topTermsFull[[polarisation]][[f]] <- rownames(r)[1:nTerms]
     } else {
-      topTerms[[polarisation]][[f]] <- rownames(r)
+      topTermsFull[[polarisation]][[f]] <- rownames(r)
     }
   }
 }
 
 # get pvalues for terms for each factor
-topTerms <- unique(c(unique(unlist(topTerms[["M1"]][ord[["M1"]]])),unique(unlist(topTerms[["M2"]][ord[["M2"]]]))))
-topTerms <- topTerms[!is.na(topTerms)]
-pvalM1 <- matrix(nrow = length(topTerms), ncol = 3,
-                 dimnames = list(topTerms, fs[["M1"]]))
-pvalM2 <- matrix(nrow = length(topTerms), ncol = 3,
-                 dimnames = list(topTerms, fs[["M2"]]))
+topTerms <- list()
+for(polarisation in polarisations) {
+  topTerms[[polarisation]] <- unique(unlist(topTermsFull[[polarisation]][ord[[polarisation]]]))
+  topTerms[[polarisation]] <- topTerms[[polarisation]][!is.na(topTerms[[polarisation]])]
+}
+pvalM1 <- matrix(nrow = length(topTerms[["M1"]]), ncol = 3,
+                 dimnames = list(topTerms[["M1"]], fs[["M1"]]))
+pvalM2 <- matrix(nrow = length(topTerms[["M2"]]), ncol = 3,
+                 dimnames = list(topTerms[["M2"]], fs[["M2"]]))
 
 for(f in fs[["M1"]]) {
   for(i in rownames(pvalM1)) {
-    pvalM1[i,f] <- res[["M1"]][[f]]$pval.adj[i,f]
+    pvalM1[i,f] <- res[["M1"]][i,f]
   }
 }
 
 for(f in fs[["M2"]]) {
   for(i in rownames(pvalM2)) {
-    pvalM2[i,f] <- ifelse(i %in% rownames(res[["M2"]][[f]]$pval.adj),
-                          res[["M2"]][[f]]$pval.adj[i,f],1)
+    pvalM2[i,f] <-res[["M2"]][i,f]
   }
 }
 
@@ -354,7 +365,7 @@ pvalM2[pvalM2 > 15] <- 15
 
 # plot
 draw(
-  Heatmap(pvalM1[,ord[["M1"]]],
+  Heatmap(pvalM1[complete.cases(pvalM1),ord[["M1"]]],
           col = circlize::colorRamp2(c(0, max(pvalM1)), c("white", "#a70000")),
           row_names_side = "left",
           show_column_names = TRUE,
@@ -367,7 +378,7 @@ draw(
           name = "-log10(padj)",
           rect_gp = gpar(col = "black", lwd = 1),
           border_gp = gpar(col = "black", lty = 1)) +
-    Heatmap(pvalM2[,ord[["M2"]]],
+    Heatmap(pvalM2[complete.cases(pvalM2),ord[["M2"]]],
             col = circlize::colorRamp2(c(0, max(pvalM2)), c("white", "#a70000")),
             row_names_side = "left",
             show_column_names = TRUE,
@@ -489,7 +500,7 @@ library(BSgenome.Hsapiens.UCSC.hg38)
 library(qs)
 library(TFBSTools)
 
-motifs <- qread("/HOCOMOCOv12.pwmList.qs") # PWM list of HOCOMOCO v12 H12 INVIVO motifs
+motifs <- qread("./Figure2/HOCOMOCOv12.pwmList.qs") # PWM list of HOCOMOCO v12 H12 INVIVO motifs
 motifs <- do.call(PWMatrixList, motifs)
 
 # load and format cistopicobj
@@ -548,7 +559,7 @@ for(polarisation in polarisations) {
 for(polarisation in polarisations) {
   peakSet <- data.frame(allPeaks[[polarisation]])[,c(1:3)]
   write.table(peakSet,
-              paste0('/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/LDSC/',polarisation,'_allPeaks.bed'),
+              paste0(polarisation,'_allPeaks.bed'),
               row.names = F, col.names = F, quote = F, sep = "\t")
 }
 
@@ -577,7 +588,7 @@ for(polarisation in polarisations) {
     peakSet <- data.frame(peakSet)[,c(1:3,6)]
     
     write.table(peakSet,
-                paste0('/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/LDSC/',polarisation,'_',factor,'.bed'),
+                paste0(polarisation,'_',factor,'.bed'),
                 row.names = F, col.names = F, quote = F, sep = "\t")
   }
 }
@@ -599,77 +610,58 @@ for(polarisation in polarisations) {
 }
 
 
+## load source data
+motifEnrichment <- list()
 for(polarisation in polarisations) {
-  #qsave(se, paste0("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/monalisa.macrophages.",polarisation,"only.new.hocomoco.qs"))
-  se <- qread(paste0("/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/monalisa.macrophages.",polarisation,"only.new.hocomoco.qs"))
+  motifEnrichment[[polarisation]][['negLog10Padj']] <- read.csv(paste0("./Figure2/motifEnrich_pval_",polarisation,".csv"),row.names=1)
+  motifEnrichment[[polarisation]][['log2enr']] <- read.csv(paste0("./Figure2/motifEnrich_enrichment_",polarisation,".csv"),row.names=1)
 }
-
-write.csv(se$M1@assays@data$negLog10Padj, "/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/motifEnrich_pval_M1.csv",row.names = T, quote = F)
-write.csv(se$M1@assays@data$log2enr, "/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/motifEnrich_enrichment_M1.csv",row.names = T, quote = F)
-write.csv(se$M2@assays@data$negLog10Padj, "/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/motifEnrich_pval_M2.csv",row.names = T, quote = F)
-write.csv(se$M2@assays@data$log2enr, "/g/scb/zaugg/zaugg_shared/projects/midaseq/interpretation/macrophages/motifEnrich_enrichment_M2.csv",row.names = T, quote = F)
-
 
 motifPvalList <- list()
 motifLogEnrList <- list()
 topTFs <- list()
 for(polarisation in polarisations) {
   for(i in factorsOfInterest[[polarisation]]) {
-    ts <- colnames(se[[polarisation]])
+    fs <- featuresOfInterest[[polarisation]]$cistopic[[paste0("Factor",i)]]
     
     ## Take top TF hits per topic
-    # cutoff at 0.001 and FC > abs(1.5)
-    s <- SummarizedExperiment::assay(se[[polarisation]], "negLog10Padj")
-    s2 <- SummarizedExperiment::assay(se[[polarisation]], "log2enr")
+    # cutoff at 0.001 and top/bottom 10% enrichment
+    p <- motifEnrichment[[polarisation]][['negLog10Padj']]
+    e <- motifEnrichment[[polarisation]][['log2enr']]
     
     top <- list()
-    for(j in featuresOfInterest[[polarisation]]$cistopic[[paste0("Factor",i)]]) {
-      x <- apply(s, 1, function(x) max(abs(x), 0, na.rm = TRUE)) > 3.0
-      tmp <- s[x,j]
-      
-      tmp <- s[,j]
-      tmp <- tmp[order(tmp,decreasing = T)]
+    for(j in fs) {
+      tmp <- p[,j]
+      names(tmp) <- rownames(p)
       tmp <- tmp[tmp > -log10(0.001)]
+      tmp <- tmp[order(tmp,decreasing = T)]
       
-      tmp2 <- s2[,j]
-      vcHigh <- quantile(s2[,j],.9,na.rm=T)
-      vcLow <- quantile(s2[,j],.1,na.rm=T)
+      
+      tmp2 <- e[,j]
+      names(tmp2) <- rownames(e)
+      vcHigh <- quantile(e[,j],.9,na.rm=T)
+      vcLow <- quantile(e[,j],.1,na.rm=T)
       tmp2 <- tmp2[tmp2 < vcLow | tmp2 > vcHigh]
       
       tmp <- tmp[!is.na(tmp)]
       tmp2 <- tmp2[!is.na(tmp2)]
       
       tmp <- tmp[names(tmp) %in% names(tmp2)]
-      
-      tmp <- s[names(tmp[!is.na(tmp)]),,drop=F]
-      #keep <- apply(tmp, 1, function(x) x[j] == max(x))
-      #top[[j]] <- names(keep[keep == TRUE])
-      #top[[j]] <- names(keep[keep == TRUE])[1:5]
-      top[[j]] <- rownames(tmp)[1:15]
+      top[[j]] <- names(tmp)[1:15]
     }
     
     topTFs[[polarisation]][[paste0("Factor",i)]] <- unique(unlist(top))
     
     # subset by top TFs
-    s <- unique(unlist(top))
-    s <- s[!is.na(s)]
+    top <- unique(unlist(top))
+    top <- top[!is.na(top)]
     
-    s <- se[[polarisation]][s,ts]
-    metadata(s)$bins <- factor(metadata(s)$bins, levels = unique(metadata(s)$bins))
-    sel <- s
-    
-    # get pvals and cap
-    motifPval <- sel@assays@data$negLog10Padj[,featuresOfInterest[[polarisation]]$cistopic[[paste0("Factor",i)]],drop = F]
-    #rownames(motifPval) <- sub("_.*","",str_after_nth(rownames(motifPval),"_",2))
+    motifPval <- p[top,fs,drop=F]
     rownames(motifPval) <- str_before_nth(sub("\\.H12INVIVO","",rownames(motifPval)),"\\.",2)
-    
-    motifPval[motifPval > quantile(motifPval,.9)] <- quantile(motifPval,.9)
-    
     motifPvalList[[polarisation]][[paste0("Factor",i)]] <- motifPval
     
     # get log2enrich
-    motifLogEnr <- sel@assays@data$log2enr[,featuresOfInterest[[polarisation]]$cistopic[[paste0("Factor",i)]],drop = F]
-    #rownames(motifLogEnr) <- sub("_.*","",str_after_nth(rownames(motifLogEnr),"_",2))
+    motifLogEnr <- e[top,fs,drop=F]
     rownames(motifLogEnr) <- str_before_nth(sub("\\.H12INVIVO","",rownames(motifLogEnr)),"\\.",2)
     
     motifLogEnrList[[polarisation]][[paste0("Factor",i)]] <- motifLogEnr
@@ -683,7 +675,8 @@ for(polarisation in polarisations) {
     p <- reshape2::melt(motifPvalList[[polarisation]][[i]])
     e <- reshape2::melt(motifLogEnrList[[polarisation]][[i]])
     
-    colnames(p) <- c("TF","Topic","pvalue")
+    p$TF <- rownames(motifPvalList[[polarisation]][[i]]) 
+    colnames(p) <- c("Topic","pvalue","TF")
     p$log2Enr <- e$value
     
     if(nrow(p) >=2) {
@@ -711,7 +704,5 @@ for(polarisation in polarisations) {
   }
 }
 
-# supp fig motif enrichment dot plots
 wrap_plots(motifDotplot$M1, ncol = 3)
 wrap_plots(motifDotplot$M2, ncol = 3)
-
